@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -243,6 +244,12 @@ public abstract class Pl3xMap {
         Logger.debug("Starting internal server");
         getHttpdServer().startServer();
 
+        // set initial renderer state before the processor starts picking up work
+        getRegionProcessor().setPaused(!Config.RENDERERS_ON_BY_DEFAULT);
+        if (!Config.RENDERERS_ON_BY_DEFAULT) {
+            Logger.info("Renderers are stopped by default. Use '/map start' to start them.");
+        }
+
         // start tasks
         Logger.debug("Starting region processor");
         getRegionProcessor().start(10000L);
@@ -259,8 +266,6 @@ public abstract class Pl3xMap {
         } catch (IOException e) {
             Logger.severe("Failed to generate or load default bStats config", e);
         }
-
-        Pl3xMap.api().getRegionProcessor().setPaused(false);
     }
 
     public void disable() {
@@ -275,10 +280,20 @@ public abstract class Pl3xMap {
         Logger.debug("Stopping tasks");
         getScheduler().cancelAll();
         getRegionDoubleChecker().stop();
-        getRegionProcessor().stop();
         if (this.renderExecutor != null) {
-            this.renderExecutor.shutdownNow();
+            // renderers are stopped above, so queued and in-flight region scans abort almost
+            // immediately. let them drain so nothing is left blocked waiting on them.
+            this.renderExecutor.shutdown();
+            try {
+                if (!this.renderExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    this.renderExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                this.renderExecutor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
         }
+        getRegionProcessor().stop();
 
         // stop integrated server
         Logger.debug("Stopping internal server");

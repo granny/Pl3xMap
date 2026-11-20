@@ -41,7 +41,7 @@ public class ResumeCommand extends Pl3xMapCommand {
 
     @Override
     public void register() {
-        getHandler().registerSubcommand(builder -> builder.literal("resume")
+        getHandler().registerSubcommand(builder -> builder.literal("resume", "start")
                 .commandDescription(RichDescription.of(Lang.parse(Lang.COMMAND_RESUME_DESCRIPTION)))
                 .permission("pl3xmap.command.resume")
                 .handler(this::execute));

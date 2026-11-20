@@ -49,6 +49,12 @@ permissions:
     children:
       pl3xmap.command.map: true
 
+  pl3xmap.command.resume:
+    description: Gives access to resume the renderers
+    default: op
+    children:
+      pl3xmap.command.map: true
+
   pl3xmap.command.radiusrender:
     description: Gives access to start a radius render
     default: op

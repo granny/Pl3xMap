@@ -41,7 +41,7 @@ public class PauseCommand extends Pl3xMapCommand {
 
     @Override
     public void register() {
-        getHandler().registerSubcommand(builder -> builder.literal("pause")
+        getHandler().registerSubcommand(builder -> builder.literal("pause", "stop")
                 .commandDescription(RichDescription.of(Lang.parse(Lang.COMMAND_PAUSE_DESCRIPTION)))
                 .permission("pl3xmap.command.pause")
                 .handler(this::execute));

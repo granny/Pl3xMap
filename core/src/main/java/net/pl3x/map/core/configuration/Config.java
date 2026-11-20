@@ -139,6 +139,13 @@ public final class Config extends AbstractConfig {
             Warning: Using all available cpu-threads may cause thread starvation and impact system performance.""")
     public static int RENDER_THREADS = -1;
 
+    @Key("settings.performance.renderers-on-by-default")
+    @Comment("""
+            Whether or not the renderers should be running when the server starts (or after '/map reload').
+            Set to false to keep renderers stopped until manually started with '/map start'.
+            Renderers can be stopped at any time with '/map stop', which also frees their memory.""")
+    public static boolean RENDERERS_ON_BY_DEFAULT = true;
+
     @Key("settings.performance.gc.when-finished")
     @Comment("""
             Runs the JVM GC after a render job stops to free up memory immediately.""")
