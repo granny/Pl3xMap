@@ -41,10 +41,13 @@ public class ResumeCommand extends Pl3xMapCommand {
 
     @Override
     public void register() {
-        getHandler().registerSubcommand(builder -> builder.literal("resume", "start")
-                .commandDescription(RichDescription.of(Lang.parse(Lang.COMMAND_RESUME_DESCRIPTION)))
-                .permission("pl3xmap.command.resume")
-                .handler(this::execute));
+        // registered separately because brigadier does not pick up literal aliases on subcommands
+        for (String name : new String[]{"resume", "start"}) {
+            getHandler().registerSubcommand(builder -> builder.literal(name)
+                    .commandDescription(RichDescription.of(Lang.parse(Lang.COMMAND_RESUME_DESCRIPTION)))
+                    .permission("pl3xmap.command.resume")
+                    .handler(this::execute));
+        }
     }
 
     private void execute(CommandContext<Sender> context) {
