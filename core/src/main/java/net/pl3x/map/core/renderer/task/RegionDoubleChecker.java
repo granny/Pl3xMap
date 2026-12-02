@@ -82,6 +82,12 @@ public class RegionDoubleChecker implements Runnable {
 
     @Override
     public void run() {
+        if (Pl3xMap.api().getRegionProcessor().isPaused()) {
+            // renderers are stopped, don't bother scanning region files.
+            // changes made while stopped are picked up on the first run after starting again
+            return;
+        }
+
         if (this.running) {
             // this task is already running
             Logger.debug("Region processor already running!");

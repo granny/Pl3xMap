@@ -67,6 +67,13 @@ public class TileImage extends Keyed {
         this.io = IO.get(Config.WEB_TILE_FORMAT);
     }
 
+    /**
+     * Forget all tile file locks. Only call when no render tasks are running.
+     */
+    public static void clearFileLocks() {
+        FILE_LOCKS.clear();
+    }
+
     public int getIndex(int x, int z) {
         return ((z & 0x1FF) << 9) + (x & 0x1FF);
     }

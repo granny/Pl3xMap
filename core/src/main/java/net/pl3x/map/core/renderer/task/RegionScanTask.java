@@ -46,6 +46,8 @@ public class RegionScanTask implements Runnable {
 
     private final Map<String, Renderer> renderers = new LinkedHashMap<>();
 
+    private boolean stopped;
+
     public RegionScanTask(World world, Point regionPos) {
         this.world = world;
         this.regionPos = regionPos;
@@ -93,8 +95,23 @@ public class RegionScanTask implements Runnable {
 
             saveImages();
         } catch (Throwable t) {
-            Logger.severe("Failed to scan world %s at region %s".formatted(world.getName(), regionPos), t);
+            if (RenderStoppedException.isCause(t)) {
+                this.stopped = true;
+                Logger.debug("[" + this.world.getName() + "] Aborted " + regionPos + " (renderers stopped)");
+            } else {
+                Logger.severe("Failed to scan world %s at region %s".formatted(world.getName(), regionPos), t);
+            }
+        } finally {
+            // drop renderers (and their image buffers) as soon as we're done
+            cleanup();
         }
+    }
+
+    /**
+     * @return true if this task was aborted because the renderers were stopped
+     */
+    public boolean isStopped() {
+        return this.stopped;
     }
 
     private void allocateImages() {
