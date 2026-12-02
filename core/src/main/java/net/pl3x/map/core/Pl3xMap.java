@@ -247,7 +247,7 @@ public abstract class Pl3xMap {
         // set initial renderer state before the processor starts picking up work
         getRegionProcessor().setPaused(!Config.RENDERERS_ON_BY_DEFAULT);
         if (!Config.RENDERERS_ON_BY_DEFAULT) {
-            Logger.info("Renderers are stopped by default. Use '/map start' to start them.");
+            Logger.info("Renderers are paused by default. Use '/map resume' to resume rendering.");
         }
 
         // start tasks

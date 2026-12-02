@@ -142,8 +142,8 @@ public final class Config extends AbstractConfig {
     @Key("settings.performance.renderers-on-by-default")
     @Comment("""
             Whether or not the renderers should be running when the server starts (or after '/map reload').
-            Set to false to keep renderers stopped until manually started with '/map start'.
-            Renderers can be stopped at any time with '/map stop', which also frees their memory.""")
+            Set to false to keep renderers paused until you run '/map resume'.
+            Use '/map pause' to pause rendering and release memory held by active scans.""")
     public static boolean RENDERERS_ON_BY_DEFAULT = true;
 
     @Key("settings.performance.gc.when-finished")
