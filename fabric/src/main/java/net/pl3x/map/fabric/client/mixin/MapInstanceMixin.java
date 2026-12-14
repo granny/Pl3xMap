@@ -185,12 +185,12 @@ public abstract class MapInstanceMixin implements MapInstance {
             return true;
         }
 
+        // clear the flag before drawing: a redraw that finishes during the upload sets it again
+        this.requiresUpload = false;
         try (NativeImage pixels = new NativeImage(128, 128, false)) {
             drawPixels(pixels);
             pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), this.texture);
         }
-
-        this.requiresUpload = false;
         return true;
     }
 
