@@ -26,6 +26,7 @@ package net.pl3x.map.fabric.server.command;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.pl3x.map.core.command.Sender;
 import net.pl3x.map.core.command.exception.PointParseException;
@@ -63,11 +64,18 @@ public class ColumnPosParser implements ArgumentParser<Sender, Point>, BlockingS
     }
 
     private static int coordinate(String raw, double origin) {
+        double value;
         if (raw.startsWith("~")) {
             String offset = raw.substring(1);
-            return Mth.floor(origin + (offset.isEmpty() ? 0 : Double.parseDouble(offset)));
+            value = origin + (offset.isEmpty() ? 0 : Double.parseDouble(offset));
+        } else {
+            value = Double.parseDouble(raw);
         }
-        return Mth.floor(Double.parseDouble(raw));
+        // same limit as vanilla's column position argument
+        if (!Double.isFinite(value) || Math.abs(value) > Level.MAX_LEVEL_SIZE) {
+            throw new NumberFormatException(raw);
+        }
+        return Mth.floor(value);
     }
 
     @Override
