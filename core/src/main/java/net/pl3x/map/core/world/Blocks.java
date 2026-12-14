@@ -1332,6 +1332,31 @@ public class Blocks {
     public static final Block LIME_CONCRETE_SLAB = register(new Block(1285, "minecraft:lime_concrete_slab", 0x5EA818));
     public static final Block BLACK_CONCRETE_SLAB = register(new Block(1286, "minecraft:black_concrete_slab", 0x080A0F));
     public static final Block BLACK_CONCRETE_STAIRS = register(new Block(1287, "minecraft:black_concrete_stairs", 0x080A0F));
+    public static final Block PACKED_ICE_BRICKS = register(new Block(1288, "minecraft:packed_ice_bricks", 0x85A6EE));
+    public static final Block CALCITE_WALL = register(new Block(1289, "minecraft:calcite_wall", 0xE0E1DD));
+    public static final Block POLISHED_CALCITE_WALL = register(new Block(1290, "minecraft:polished_calcite_wall", 0xDCDDDB));
+    public static final Block CALCITE_STAIRS = register(new Block(1291, "minecraft:calcite_stairs", 0xE0E1DD));
+    public static final Block CHISELED_SOULSHALE = register(new Block(1292, "minecraft:chiseled_soulshale", 0x214E4F));
+    public static final Block PACKED_ICE_BRICK_STAIRS = register(new Block(1293, "minecraft:packed_ice_brick_stairs", 0x85A6EE));
+    public static final Block POLISHED_CALCITE_STAIRS = register(new Block(1294, "minecraft:polished_calcite_stairs", 0xDCDDDB));
+    public static final Block ICICLE = register(new Block(1295, "minecraft:icicle", 0x8DB4FA));
+    public static final Block POLISHED_CALCITE_BRICKS = register(new Block(1296, "minecraft:polished_calcite_bricks", 0xD4D5D5));
+    public static final Block POLISHED_CALCITE = register(new Block(1297, "minecraft:polished_calcite", 0xDCDDDB));
+    public static final Block POLISHED_CALCITE_SLAB = register(new Block(1298, "minecraft:polished_calcite_slab", 0xDCDDDB));
+    public static final Block SNOW_BRICK_STAIRS = register(new Block(1299, "minecraft:snow_brick_stairs", 0xEFF9F9));
+    public static final Block POLISHED_CALCITE_BRICK_WALL = register(new Block(1300, "minecraft:polished_calcite_brick_wall", 0xD4D5D5));
+    public static final Block SNOW_BRICK_SLAB = register(new Block(1301, "minecraft:snow_brick_slab", 0xEFF9F9));
+    public static final Block ICE_CRYSTAL = register(new Block(1302, "minecraft:ice_crystal", 0xA7C5FC));
+    public static final Block PACKED_ICE_BRICK_WALL = register(new Block(1303, "minecraft:packed_ice_brick_wall", 0x85A6EE));
+    public static final Block PACKED_ICE_BRICK_SLAB = register(new Block(1304, "minecraft:packed_ice_brick_slab", 0x85A6EE));
+    public static final Block SNOW_BRICK_WALL = register(new Block(1305, "minecraft:snow_brick_wall", 0xEFF9F9));
+    public static final Block POLISHED_CALCITE_BRICK_STAIRS = register(new Block(1306, "minecraft:polished_calcite_brick_stairs", 0xD4D5D5));
+    public static final Block POLISHED_CALCITE_BRICK_SLAB = register(new Block(1307, "minecraft:polished_calcite_brick_slab", 0xD4D5D5));
+    public static final Block CALCITE_SLAB = register(new Block(1308, "minecraft:calcite_slab", 0xE0E1DD));
+    public static final Block CHISELED_PACKED_ICE = register(new Block(1309, "minecraft:chiseled_packed_ice", 0x88A8EE));
+    public static final Block BRITTLE_ICE = register(new Block(1310, "minecraft:brittle_ice", 0x92B7FD));
+    public static final Block SNOW_BRICKS = register(new Block(1311, "minecraft:snow_bricks", 0xEFF9F9));
+    public static final Block CALCITE_PILLAR = register(new Block(1312, "minecraft:calcite_pillar", 0xDDDDDB));
 
     private static Block register(Block block) {
         blocks.put(block.getKey(), block);
