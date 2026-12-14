@@ -25,20 +25,21 @@ package net.pl3x.map.core.renderer.task;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executor;
 import net.pl3x.map.core.Pl3xMap;
 import net.pl3x.map.core.configuration.Config;
+import net.pl3x.map.core.image.TileImage;
 import net.pl3x.map.core.log.Logger;
 import net.pl3x.map.core.markers.Point;
+import net.pl3x.map.core.renderer.BlockInfoRenderer;
 import net.pl3x.map.core.renderer.progress.Progress;
 import net.pl3x.map.core.util.Mathf;
 import net.pl3x.map.core.util.SpiralIterator;
@@ -48,30 +49,36 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 public class RegionProcessor {
     private final Map<World, Collection<Point>> regionsToScan = new ConcurrentHashMap<>();
-    private final Deque<Ticket> ticketsToScan = new ConcurrentLinkedDeque<>();
+    private final Set<Ticket> ticketsToScan = ConcurrentHashMap.newKeySet();
 
     private final Executor executor;
     private final Progress progress;
 
     private CompletableFuture<Void> future;
 
-    private boolean paused;
+    private volatile boolean paused;
 
     private long timeStarted;
-    private boolean running;
+    private volatile boolean running;
 
     public RegionProcessor() {
         this.executor = Pl3xMap.ThreadFactory.createService("Pl3xMap-Processor");
         this.progress = new Progress();
     }
 
-    @SuppressWarnings("BusyWait")
+    /**
+     * Called periodically by render tasks.
+     * <p>
+     * If the renderers have been stopped this throws a {@link RenderStoppedException},
+     * aborting the current region scan so all of its data can be garbage collected.
+     * The aborted region is put back in the queue and will be rendered again once
+     * the renderers are started.
+     *
+     * @throws RenderStoppedException if the renderers are stopped
+     */
     public void checkPaused() {
-        while (isPaused()) {
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException ignore) {
-            }
+        if (isPaused()) {
+            throw new RenderStoppedException();
         }
     }
 
@@ -79,6 +86,15 @@ public class RegionProcessor {
         return this.paused;
     }
 
+    /**
+     * Stop or start the renderers.
+     * <p>
+     * Stopping aborts any region currently being rendered and releases the memory
+     * held by the renderers. Only the list of region coordinates still waiting to
+     * be rendered is kept, so rendering can continue when started again.
+     *
+     * @param paused true to stop the renderers, false to start them
+     */
     public void setPaused(boolean paused) {
         this.paused = paused;
     }
@@ -88,7 +104,11 @@ public class RegionProcessor {
     }
 
     public Set<World> getQueuedWorlds() {
-        return this.regionsToScan.keySet();
+        Set<World> worlds = new HashSet<>(this.regionsToScan.keySet());
+        for (Ticket ticket : this.ticketsToScan) {
+            worlds.add(ticket.world());
+        }
+        return worlds;
     }
 
     public void start(long delay) {
@@ -115,14 +135,14 @@ public class RegionProcessor {
             boolean result = this.future.cancel(true);
             Logger.debug("Stopped region processor: " + result);
         }
+        // world instances are recreated on enable, so anything queued now is stale
+        this.ticketsToScan.clear();
+        this.regionsToScan.clear();
     }
 
     public void addRegions(World world, Collection<Point> regions) {
         for (Point region : regions) {
-            Ticket ticket = new Ticket(world, region);
-            if (!this.ticketsToScan.contains(ticket)) {
-                this.ticketsToScan.add(ticket);
-            }
+            this.ticketsToScan.add(new Ticket(world, region));
         }
     }
 
@@ -140,23 +160,30 @@ public class RegionProcessor {
         Logger.debug("Region processor started queuing at " + this.timeStarted);
 
         try {
-            while (!this.ticketsToScan.isEmpty()) {
-                Ticket ticket = this.ticketsToScan.poll();
-                if (ticket == null) continue;
-
-                Collection<Point> set = this.regionsToScan.getOrDefault(ticket.world, new HashSet<>());
-                set.add(ticket.region);
-                this.regionsToScan.put(ticket.world, set);
+            Iterator<Ticket> tickets = this.ticketsToScan.iterator();
+            while (tickets.hasNext()) {
+                Ticket ticket = tickets.next();
+                tickets.remove();
+                if (!isRegistered(ticket.world())) {
+                    continue; // world was unloaded
+                }
+                this.regionsToScan.computeIfAbsent(ticket.world(), k -> new HashSet<>()).add(ticket.region());
             }
 
             Iterator<Map.Entry<World, Collection<Point>>> iter = this.regionsToScan.entrySet().iterator();
             while (iter.hasNext()) {
+                if (isPaused()) {
+                    // leave the remaining worlds queued for when renderers are started again
+                    break;
+                }
                 Map.Entry<World, Collection<Point>> entry = iter.next();
                 iter.remove();
                 World world = entry.getKey();
+                if (!isRegistered(world)) {
+                    continue; // world was unloaded
+                }
                 Collection<Point> regions = entry.getValue();
                 process(world, regions);
-
             }
         } catch (Throwable t) {
             Logger.severe("Region processor failed to process tickets", t);
@@ -164,6 +191,10 @@ public class RegionProcessor {
 
         this.running = false;
         Logger.debug("Region processor finished queuing at " + System.currentTimeMillis());
+    }
+
+    private boolean isRegistered(World world) {
+        return Pl3xMap.api().getWorldRegistry().get(world.getName()) == world;
     }
 
     private void process(World world, Collection<Point> regionPositions) {
@@ -209,47 +240,81 @@ public class RegionProcessor {
     }
 
     private void schedule(World world, List<Point> orderedRegionsToScan) {
+        if (isPaused()) {
+            // stopped while we were sorting, put everything back
+            addRegions(world, orderedRegionsToScan);
+            return;
+        }
+
         getProgress().setWorld(world);
         getProgress().setTotalRegions(orderedRegionsToScan.size());
         getProgress().setTotalChunks(getProgress().getTotalRegions() * 1024L);
 
-        CompletableFuture.allOf(orderedRegionsToScan.stream()
-                .map(pos -> CompletableFuture.runAsync(new RegionScanTask(world, pos), Pl3xMap.api().getRenderExecutor())
-                        .whenComplete((result, throwable) -> {
-                            if (throwable != null) {
-                                Logger.severe("Failed to run region scan task for %s".formatted(world.getName(), pos), throwable);
-                            }
+        try {
+            CompletableFuture.allOf(orderedRegionsToScan.stream()
+                    .map(pos -> CompletableFuture.supplyAsync(() -> scan(world, pos), Pl3xMap.api().getRenderExecutor())
+                            .whenComplete((completed, throwable) -> {
+                                if (throwable != null) {
+                                    Logger.severe("Failed to run region scan task for %s at %s".formatted(world.getName(), pos), throwable);
+                                }
 
-                            // set region modified time
-                            world.getRegionModifiedState().set(Mathf.asLong(pos), this.timeStarted);
+                                if (Boolean.FALSE.equals(completed)) {
+                                    // renderers were stopped before this region finished.
+                                    // do not mark it as rendered, requeue it for when renderers start again
+                                    addRegions(world, List.of(pos));
+                                    return;
+                                }
 
-                            // run the garbage collector
-                            if (Config.GC_WHEN_RUNNING) {
-                                System.gc();
-                            }
-                        })
-                ).toArray(CompletableFuture[]::new)
-        ).whenComplete((result, throwable) -> {
-            if (throwable != null) {
-                Logger.severe("Failed to run region scan tasks for world %s".formatted(world.getName()), throwable);
-            }
+                                // set region modified time
+                                world.getRegionModifiedState().set(Mathf.asLong(pos), this.timeStarted);
 
-            // stop the progress tracker
-            getProgress().finish();
+                                // run the garbage collector
+                                if (Config.GC_WHEN_RUNNING) {
+                                    System.gc();
+                                }
+                            })
+                    ).toArray(CompletableFuture[]::new)
+            ).whenComplete((result, throwable) -> {
+                if (throwable != null) {
+                    Logger.severe("Failed to run region scan tasks for world %s".formatted(world.getName()), throwable);
+                }
 
-            // free up some memory
-            world.cleanup();
+                // stop the progress tracker
+                getProgress().finish();
 
-            // run the garbage collector
-            if (Config.GC_WHEN_FINISHED) {
-                System.gc();
-            }
+                // free up some memory
+                world.cleanup();
+                TileImage.clearFileLocks();
+                BlockInfoRenderer.clearFileLocks();
 
-            // consider task as no longer running
-            this.running = false;
+                // run the garbage collector
+                if (Config.GC_WHEN_FINISHED) {
+                    System.gc();
+                }
 
-            Logger.debug(world.getName() + " Region processor finished task at " + System.currentTimeMillis());
-        }).join();
+                // consider task as no longer running
+                this.running = false;
+
+                Logger.debug(world.getName() + " Region processor finished task at " + System.currentTimeMillis());
+            }).join();
+        } catch (CompletionException ignore) {
+            // already logged above
+        }
+    }
+
+    /**
+     * Render a single region.
+     *
+     * @return true if the region finished, false if it was aborted because renderers were stopped
+     */
+    private boolean scan(World world, Point pos) {
+        if (isPaused()) {
+            return false;
+        }
+        // created here (not up front) so queued regions don't hold any renderer objects
+        RegionScanTask task = new RegionScanTask(world, pos);
+        task.run();
+        return !task.isStopped();
     }
 
     private record Ticket(World world, Point region) {
