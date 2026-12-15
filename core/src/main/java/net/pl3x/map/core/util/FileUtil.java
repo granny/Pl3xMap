@@ -36,6 +36,7 @@ import java.io.Reader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -44,6 +45,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -139,6 +141,12 @@ public class FileUtil {
     }
 
     public static void writeJson(String str, Path file) {
+        // Most callers rewrite the same content over and over (settings.json of every world on every tick,
+        // markers every second). Each rewrite is a temp file + rename, which on ext4 (auto_da_alloc) forces
+        // the data to disk immediately. Skip the write when the file already holds exactly these bytes.
+        if (sameContent(str, file)) {
+            return;
+        }
         Path tmp = tmp(file);
         try (
                 OutputStream fileOut = Files.newOutputStream(mkDirs(tmp));
@@ -153,6 +161,17 @@ public class FileUtil {
             atomicMove(tmp, file);
         } catch (IOException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    // True only if the file exists and holds exactly the bytes writeJson would write
+    // (the OutputStreamWriter above uses the default charset, so the comparison does too).
+    static boolean sameContent(String str, Path file) {
+        try {
+            byte[] bytes = str.getBytes(Charset.defaultCharset());
+            return Files.size(file) == bytes.length && Arrays.equals(Files.readAllBytes(file), bytes);
+        } catch (IOException | RuntimeException e) {
+            return false;
         }
     }
 
