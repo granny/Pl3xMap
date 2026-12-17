@@ -25,12 +25,21 @@
 package net.pl3x.map.core.world;
 
 import de.bluecolored.bluenbt.NBTName;
+import java.util.Set;
 import net.pl3x.map.core.util.MCAMath;
 import net.pl3x.map.core.util.PackedIntArrayAccess;
 import org.jetbrains.annotations.Nullable;
 
 public class Chunk_1_18 extends Chunk {
+    // 26.4-snapshot-1: section biomes are stored per block (16x16x16) instead of per 4x4x4 cell
+    private static final int DATA_VERSION_BLOCK_BIOMES = 5119;
+
+    // retrogen target statuses of chunks that were fully generated before they were upgraded
+    // (the game saves "spawn" for these; "heightmaps" only existed up to 1.19)
+    private static final Set<String> RETROGEN_FULL_STATUSES = Set.of("spawn", "heightmaps", "full");
+
     private final boolean full;
+    private final boolean blockBiomes;
     private long inhabitedTime;
 
     private int worldMinY;
@@ -44,7 +53,9 @@ public class Chunk_1_18 extends Chunk {
     public Chunk_1_18(World world, Region region, Data data, int index) {
         super(world, region, data, index);
 
-        this.full = data.status.endsWith("full"); // 1.20 uses minecraft namespace here
+        this.full = data.getStatus().endsWith("full") // 1.20 uses minecraft namespace here
+                || data.isFullBeforeRetrogen();
+        this.blockBiomes = getDataVersion() >= DATA_VERSION_BLOCK_BIOMES;
         if (!this.full) {
             return;
         }
@@ -74,7 +85,7 @@ public class Chunk_1_18 extends Chunk {
             // load sections into ordered array
             this.sections = new Section[1 + max - min];
             for (SectionData sectionData : sectionsData) {
-                Section section = new Section(getWorld(), sectionData);
+                Section section = new Section(getWorld(), sectionData, this.blockBiomes);
                 int y = section.getSectionY();
 
                 if (min > y) min = y;
@@ -96,6 +107,11 @@ public class Chunk_1_18 extends Chunk {
     @Override
     public boolean isFull() {
         return full;
+    }
+
+    @Override
+    public boolean hasBlockBiomes() {
+        return blockBiomes;
     }
 
     @Override
@@ -158,8 +174,9 @@ public class Chunk_1_18 extends Chunk {
         private final PackedIntArrayAccess blocks;
         private final PackedIntArrayAccess biomes;
         private final byte[] blockLight;
+        private final boolean blockBiomes;
 
-        public Section(World world, SectionData sectionData) {
+        public Section(World world, SectionData sectionData, boolean blockBiomes) {
             this.sectionY = sectionData.y;
 
             this.blockPalette = sectionData.blockStates.palette;
@@ -173,6 +190,7 @@ public class Chunk_1_18 extends Chunk {
             this.biomes = new PackedIntArrayAccess(Math.max(MCAMath.ceilLog2(this.biomePalette.length), 1), sectionData.biomes.data);
 
             this.blockLight = sectionData.blockLight;
+            this.blockBiomes = blockBiomes;
         }
 
         public BlockState getBlockState(int x, int y, int z) {
@@ -191,7 +209,9 @@ public class Chunk_1_18 extends Chunk {
             if (biomePalette.length == 1) return biomePalette[0];
             if (biomePalette.length == 0) return Biome.DEFAULT;
 
-            int id = biomes.get((y & 0b1100) << 2 | z & 0b1100 | (x & 0b1100) >> 2);
+            int id = this.blockBiomes
+                    ? biomes.get((y & 0xF) << 8 | (z & 0xF) << 4 | x & 0xF)
+                    : biomes.get((y & 0b1100) << 2 | z & 0b1100 | (x & 0b1100) >> 2);
             if (id >= biomePalette.length) {
                 return Biome.DEFAULT;
             }
@@ -218,8 +238,13 @@ public class Chunk_1_18 extends Chunk {
     @SuppressWarnings("FieldMayBeFinal")
     public static class Data extends Chunk.Data {
 
+        // up to 26.3
         @NBTName("Status")
-        private String status = "minecraft:empty";
+        private String legacyStatus = "minecraft:empty";
+
+        // 26.4-snapshot-1 (data version 5119) and newer
+        @NBTName("status")
+        private @Nullable String status = null;
 
         @NBTName("InhabitedTime")
         private long inhabitedTime = 0;
@@ -228,6 +253,43 @@ public class Chunk_1_18 extends Chunk {
         private HeightmapsData heightmaps = new HeightmapsData();
 
         private SectionData @Nullable [] sections = null;
+
+        // Chunks upgraded from before 1.18 keep their old blocks, but they stay at an early status
+        // until the game loads them again and generates the new layers below y 0.
+        // 1.18 to 26.3
+        @NBTName("below_zero_retrogen")
+        private @Nullable RetrogenData belowZeroRetrogen = null;
+
+        // 26.4
+        @NBTName("retrogen")
+        private @Nullable RetrogenData retrogen = null;
+
+        public String getStatus() {
+            return this.status != null ? this.status : this.legacyStatus;
+        }
+
+        /**
+         * Whether this chunk was fully generated before it was upgraded and still waits for its retrogen.
+         * These chunks have all their old blocks, so they can be rendered.
+         *
+         * @return true if the retrogen target status is a full chunk
+         */
+        public boolean isFullBeforeRetrogen() {
+            RetrogenData data = this.retrogen != null ? this.retrogen : this.belowZeroRetrogen;
+            if (data == null || data.targetStatus == null) {
+                return false;
+            }
+            String target = data.targetStatus.startsWith("minecraft:") ? data.targetStatus.substring(10) : data.targetStatus;
+            return RETROGEN_FULL_STATUSES.contains(target);
+        }
+
+    }
+
+    @SuppressWarnings("FieldMayBeFinal")
+    public static class RetrogenData {
+
+        @NBTName("target_status")
+        private @Nullable String targetStatus = null;
 
     }
 

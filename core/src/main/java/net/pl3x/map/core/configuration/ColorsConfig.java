@@ -179,6 +179,7 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:brick_stairs", 0x976153);
         put("minecraft:brick_wall", 0x976153);
         put("minecraft:bricks", 0x976153);
+        put("minecraft:brittle_ice", 0x92B7FD);
         put("minecraft:brown_banner", 0x000000);
         put("minecraft:brown_bed", 0x724829);
         put("minecraft:brown_candle", 0x71472A);
@@ -210,6 +211,10 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:cactus_flower", 0xD17887);
         put("minecraft:cake", 0xF7DBD4);
         put("minecraft:calcite", 0xE0E1DD);
+        put("minecraft:calcite_pillar", 0xDDDDDB);
+        put("minecraft:calcite_slab", 0xE0E1DD);
+        put("minecraft:calcite_stairs", 0xE0E1DD);
+        put("minecraft:calcite_wall", 0xE0E1DD);
         put("minecraft:calibrated_sculk_sensor", 0xC297F3);
         put("minecraft:campfire", 0xDCA03C);
         put("minecraft:candle", 0xE9CB9B);
@@ -248,11 +253,13 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:chiseled_copper", 0xB76449);
         put("minecraft:chiseled_deepslate", 0x373738);
         put("minecraft:chiseled_nether_bricks", 0x30181C);
+        put("minecraft:chiseled_packed_ice", 0x88A8EE);
         put("minecraft:chiseled_polished_blackstone", 0x363139);
         put("minecraft:chiseled_quartz_block", 0xE8E3DA);
         put("minecraft:chiseled_red_sandstone", 0xB7601B);
         put("minecraft:chiseled_resin_bricks", 0xC95519);
         put("minecraft:chiseled_sandstone", 0xD8CB9B);
+        put("minecraft:chiseled_soulshale", 0x214E4F);
         put("minecraft:chiseled_stone_bricks", 0x787778);
         put("minecraft:chiseled_sulfur", 0xE5E533);
         put("minecraft:chiseled_tuff", 0x595E57);
@@ -543,6 +550,8 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:horn_coral_fan", 0xCFB83D);
         put("minecraft:horn_coral_wall_fan", 0xCFB83D);
         put("minecraft:ice", 0x91B8FE);
+        put("minecraft:ice_crystal", 0xA7C5FC);
+        put("minecraft:icicle", 0x8DB4FA);
         put("minecraft:infested_chiseled_stone_bricks", 0x787778);
         put("minecraft:infested_cobblestone", 0x807F7F);
         put("minecraft:infested_cracked_stone_bricks", 0x767676);
@@ -786,6 +795,10 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:oxidized_cut_copper_stairs", 0x509A7F);
         put("minecraft:oxidized_lightning_rod", 0x167E86);
         put("minecraft:packed_ice", 0x8DB4FA);
+        put("minecraft:packed_ice_brick_slab", 0x85A6EE);
+        put("minecraft:packed_ice_brick_stairs", 0x85A6EE);
+        put("minecraft:packed_ice_brick_wall", 0x85A6EE);
+        put("minecraft:packed_ice_bricks", 0x85A6EE);
         put("minecraft:packed_mud", 0x8F6B50);
         put("minecraft:pale_hanging_moss", 0x636862);
         put("minecraft:pale_moss_block", 0x6B7169);
@@ -855,6 +868,14 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:polished_blackstone_slab", 0x353139);
         put("minecraft:polished_blackstone_stairs", 0x353139);
         put("minecraft:polished_blackstone_wall", 0x353139);
+        put("minecraft:polished_calcite", 0xDCDDDB);
+        put("minecraft:polished_calcite_brick_slab", 0xD4D5D5);
+        put("minecraft:polished_calcite_brick_stairs", 0xD4D5D5);
+        put("minecraft:polished_calcite_brick_wall", 0xD4D5D5);
+        put("minecraft:polished_calcite_bricks", 0xD4D5D5);
+        put("minecraft:polished_calcite_slab", 0xDCDDDB);
+        put("minecraft:polished_calcite_stairs", 0xDCDDDB);
+        put("minecraft:polished_calcite_wall", 0xDCDDDB);
         put("minecraft:polished_cinnabar", 0x993333);
         put("minecraft:polished_cinnabar_slab", 0x993333);
         put("minecraft:polished_cinnabar_stairs", 0x993333);
@@ -1070,6 +1091,10 @@ public class ColorsConfig extends AbstractConfig {
         put("minecraft:sniffer_egg", 0xBC4E3A);
         put("minecraft:snow", 0xF9FEFE);
         put("minecraft:snow_block", 0xF9FEFE);
+        put("minecraft:snow_brick_slab", 0xEFF9F9);
+        put("minecraft:snow_brick_stairs", 0xEFF9F9);
+        put("minecraft:snow_brick_wall", 0xEFF9F9);
+        put("minecraft:snow_bricks", 0xEFF9F9);
         put("minecraft:soul_campfire", 0x53CED2);
         put("minecraft:soul_fire", 0x34C1C5);
         put("minecraft:soul_lantern", 0x486473);

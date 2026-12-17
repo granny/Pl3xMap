@@ -1,11 +1,11 @@
 [versions]
 bukkit="26.3.build.+"
-minecraft="26.3"
+minecraft="26.4.1"
 
 # https://fabricmc.net/develop/
-fabricApi="0.161.0+26.3"
-fabricLoader="0.19.5"
-fabricLoom="1.18-SNAPSHOT"
+fabricApi="0.169.5+26.4.1"
+fabricLoader="0.20.1"
+fabricLoom="1.19.7"
 
 #forge="1.20.2-48.0.6"
 #forgeGradle="[6.0,6.2)"
@@ -19,11 +19,10 @@ shadowJar="8.3.9" # https://github.com/GradleUp/shadow
 
 adventure="5.2.0" # https://github.com/KyoriPowered/adventure
 adventureBukkit="ceb8ff2" # https://github.com/OvercastCommunity/adventure-platform
-adventureFabric="7.2.0" # https://github.com/KyoriPowered/adventure-platform-fabric
+adventureFabric="7.3.0" # https://github.com/PaperMC/adventure-platform-mod
 
 cloud="2.1.0" # https://github.com/incendo/cloud
 cloud-minecraft="2.0.1" # https://github.com/Incendo/cloud-minecraft
-cloud-minecraft-modded="2.1.0" # https://github.com/Incendo/cloud-minecraft-modded
 cloud-processors="1.0.0-rc.1" # https://github.com/Incendo/cloud-processors
 
 caffeine="3.3.0" # https://github.com/ben-manes/caffeine
@@ -65,7 +64,6 @@ cloudCore = { group = "org.incendo", name = "cloud-core", version.ref = "cloud" 
 cloudBrigadier = { group = "org.incendo", name = "cloud-brigadier", version.ref = "cloud-minecraft" }
 cloudPaper = { group = "org.incendo", name = "cloud-paper", version.ref = "cloud-minecraft" }
 cloudMinecraftExtras = { group = "org.incendo", name = "cloud-minecraft-extras", version.ref = "cloud-minecraft" }
-cloudFabric = { group = "org.incendo", name = "cloud-fabric", version.ref = "cloud-minecraft-modded" }
 cloudProcessorsConfirmation = { group = "org.incendo", name = "cloud-processors-confirmation", version.ref = "cloud-processors" }
 
 adventureApi = { group = "net.kyori", name = "adventure-api", version.ref = "adventure" }
