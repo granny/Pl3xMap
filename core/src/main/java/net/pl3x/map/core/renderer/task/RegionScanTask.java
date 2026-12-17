@@ -46,6 +46,12 @@ public class RegionScanTask implements Runnable {
 
     private final Map<String, Renderer> renderers = new LinkedHashMap<>();
 
+    // region being scanned this run -- kept so the finally block can release
+    // its parsed chunks even when the scan is aborted mid-way
+    private @Nullable Region region;
+
+    private boolean stopped;
+
     public RegionScanTask(World world, Point regionPos) {
         this.world = world;
         this.regionPos = regionPos;
@@ -76,8 +82,6 @@ public class RegionScanTask implements Runnable {
         this.renderers.clear();
     }
 
-    private Region region;
-
     @Override
     public void run() {
         try {
@@ -95,19 +99,31 @@ public class RegionScanTask implements Runnable {
 
             saveImages();
         } catch (Throwable t) {
-            Logger.severe("Failed to scan world %s at region %s".formatted(world.getName(), regionPos), t);
+            if (RenderStoppedException.isCause(t)) {
+                this.stopped = true;
+                Logger.debug("[" + this.world.getName() + "] Aborted " + regionPos + " (renderers stopped)");
+            } else {
+                Logger.severe("Failed to scan world %s at region %s".formatted(world.getName(), regionPos), t);
+            }
         } finally {
             // free the parsed chunks and rendered images of this region as soon as
-            // the task is done. the task itself stays referenced by its CompletableFuture
-            // (CompletableFuture.allOf holds them until the whole world scan finishes),
-            // so without this every scanned region would keep its 1024 parsed chunks
-            // plus a 1MB tile image per renderer alive for the rest of the scan.
+            // the task is done, whether it finished or was aborted. without this
+            // every scanned region would keep its 1024 parsed chunks plus a 1MB
+            // tile image per renderer alive.
             if (this.region != null) {
                 this.region.releaseChunks();
                 this.region = null;
             }
+            // drop renderers (and their image buffers) as soon as we're done
             cleanup();
         }
+    }
+
+    /**
+     * @return true if this task was aborted because the renderers were stopped
+     */
+    public boolean isStopped() {
+        return this.stopped;
     }
 
     private void allocateImages() {

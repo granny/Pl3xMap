@@ -71,7 +71,7 @@ public class StatusCommand extends Pl3xMapCommand {
         String queuedHeader = "<gray>Queued up renderers:</gray>";
         String queuedEntry = "<dark_gray><line></dark_gray> <color:#5b00ff>World:</color> <white><world></white>";
 
-        String paused = "<gray>Renderers are </gray><white>paused</white>";
+        String paused = "<gray>Renderers are </gray><white>stopped</white>";
         String idle = "<gray>Renderers are </gray><white>idle</white>";
 
         RegionProcessor processor = Pl3xMap.api().getRegionProcessor();

@@ -96,18 +96,18 @@ public final class Lang extends AbstractConfig {
     public static String COMMAND_HIDE_SUCCESS = "<grey><player> <green>is now hidden from the map";
 
     @Key("command.pause.description")
-    public static String COMMAND_PAUSE_DESCRIPTION = "Pause renderers";
+    public static String COMMAND_PAUSE_DESCRIPTION = "Stop renderers and free their memory";
     @Key("command.pause.paused")
-    public static String COMMAND_PAUSE_PAUSED = "<green>Renderers are now paused";
+    public static String COMMAND_PAUSE_PAUSED = "<green>Renderers are now stopped";
     @Key("command.pause.already-paused")
-    public static String COMMAND_PAUSE_ALREADY_PAUSED = "<grey>Renderers are already paused";
+    public static String COMMAND_PAUSE_ALREADY_PAUSED = "<grey>Renderers are already stopped";
 
     @Key("command.resume.description")
-    public static String COMMAND_RESUME_DESCRIPTION = "Resume renderers";
+    public static String COMMAND_RESUME_DESCRIPTION = "Start renderers";
     @Key("command.resume.resumed")
-    public static String COMMAND_RESUME_RESUMED = "<green>Renderers have now resumed";
+    public static String COMMAND_RESUME_RESUMED = "<green>Renderers have now started";
     @Key("command.resume.already-resumed")
-    public static String COMMAND_RESUME_ALREADY_RESUMED = "<grey>Renderers have already resumed";
+    public static String COMMAND_RESUME_ALREADY_RESUMED = "<grey>Renderers are already running";
 
     @Key("command.radiusrender.description")
     public static String COMMAND_RADIUSRENDER_DESCRIPTION = "Render a section of a world";

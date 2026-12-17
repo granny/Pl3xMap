@@ -54,6 +54,13 @@ public class BlockInfoRenderer extends Renderer {
         super(task, builder);
     }
 
+    /**
+     * Forget all blockinfo file locks. Only call when no render tasks are running.
+     */
+    public static void clearFileLocks() {
+        FILE_LOCKS.clear();
+    }
+
     @Override
     public void allocateData(Point region) {
         this.byteBuffer = ByteBuffer.allocate(512 * 512 * 4 + 12);
