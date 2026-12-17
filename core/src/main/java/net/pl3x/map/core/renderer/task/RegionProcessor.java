@@ -31,9 +31,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.pl3x.map.core.Pl3xMap;
 import net.pl3x.map.core.configuration.Config;
 import net.pl3x.map.core.image.TileImage;
@@ -48,13 +51,26 @@ import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public class RegionProcessor {
+    // bounds how long schedule() will wait for a world's region scan tasks
+    // before giving up, instead of blocking the sole processor thread
+    // forever with zero error output on a stuck/orphaned task
+    private static final long SCHEDULE_TIMEOUT_MINUTES = 60;
+
     private final Map<World, Collection<Point>> regionsToScan = new ConcurrentHashMap<>();
     private final Set<Ticket> ticketsToScan = ConcurrentHashMap.newKeySet();
 
-    private final Executor executor;
+    // guards creation/replacement of the executor field so start() and
+    // stop() can never race each other while swapping it out
+    private final Object executorLock = new Object();
+
+    // non-final -- stop() may shut this down permanently, and start() must
+    // be able to lazily create a fresh one afterward so the processor can
+    // actually resume/restart after a reload cycle
+    private ExecutorService executor;
+
     private final Progress progress;
 
-    private CompletableFuture<Void> future;
+    private volatile CompletableFuture<Void> future;
 
     private volatile boolean paused;
 
@@ -64,6 +80,22 @@ public class RegionProcessor {
     public RegionProcessor() {
         this.executor = Pl3xMap.ThreadFactory.createService("Pl3xMap-Processor");
         this.progress = new Progress();
+    }
+
+    /**
+     * Ensures {@link #executor} is a live, usable executor, transparently
+     * replacing it with a fresh one if it was previously shut down (e.g.
+     * by {@link #stop()}), so this instance can be stopped and later
+     * resumed/restarted indefinitely.
+     */
+    private ExecutorService getOrCreateExecutor() {
+        synchronized (this.executorLock) {
+            if (this.executor.isShutdown() || this.executor.isTerminated()) {
+                Logger.debug("Region processor executor was shut down; creating a fresh one.");
+                this.executor = Pl3xMap.ThreadFactory.createService("Pl3xMap-Processor");
+            }
+            return this.executor;
+        }
     }
 
     /**
@@ -112,11 +144,17 @@ public class RegionProcessor {
     }
 
     public void start(long delay) {
+        ExecutorService liveExecutor = getOrCreateExecutor();
+
         this.future = CompletableFuture.runAsync(() -> {
             // wait...
             try {
                 Thread.sleep(delay);
             } catch (InterruptedException ignore) {
+                // interrupted (e.g. via a concurrent stop()) -- don't keep
+                // the self-rescheduling loop alive, let this chain die
+                // cleanly instead of calling run() and re-arming again
+                return;
             }
 
             // run the task
@@ -126,18 +164,32 @@ public class RegionProcessor {
 
             // rinse and repeat
             start(5000L);
-        }, this.executor);
+        }, liveExecutor);
     }
 
+    /**
+     * Stops the processor, genuinely interrupting any in-progress work via
+     * {@code shutdownNow()}. The processor remains fully reusable
+     * afterward: the next call to {@link #start(long)} will transparently
+     * create a fresh executor.
+     */
     public void stop() {
         this.progress.stop();
+
         if (this.future != null) {
             boolean result = this.future.cancel(true);
             Logger.debug("Stopped region processor: " + result);
         }
+
         // world instances are recreated on enable, so anything queued now is stale
         this.ticketsToScan.clear();
         this.regionsToScan.clear();
+
+        synchronized (this.executorLock) {
+            this.executor.shutdownNow();
+        }
+
+        this.running = false;
     }
 
     public void addRegions(World world, Collection<Point> regions) {
@@ -172,10 +224,27 @@ public class RegionProcessor {
 
             Iterator<Map.Entry<World, Collection<Point>>> iter = this.regionsToScan.entrySet().iterator();
             while (iter.hasNext()) {
+                // check for interruption BEFORE touching the next world, so a
+                // deliberate stop() (e.g. during reload) cleanly halts the ENTIRE
+                // remaining cycle. entries are deliberately left un-removed here
+                // so they remain queued and will be picked up again on the next
+                // run() cycle instead of being lost.
+                if (Thread.currentThread().isInterrupted()) {
+                    // clear the flag before returning: this thread belongs
+                    // to a reusable pool, and an uncleared interrupt status
+                    // would otherwise leak into and spuriously abort a
+                    // completely unrelated future task run on the same
+                    // pooled thread.
+                    Thread.interrupted();
+                    Logger.debug("Region processor stopping early due to interrupt; remaining worlds will be retried next cycle.");
+                    break;
+                }
+
                 if (isPaused()) {
                     // leave the remaining worlds queued for when renderers are started again
                     break;
                 }
+
                 Map.Entry<World, Collection<Point>> entry = iter.next();
                 iter.remove();
                 World world = entry.getKey();
@@ -187,10 +256,10 @@ public class RegionProcessor {
             }
         } catch (Throwable t) {
             Logger.severe("Region processor failed to process tickets", t);
+        } finally {
+            this.running = false;
+            Logger.debug("Region processor finished queuing at " + System.currentTimeMillis());
         }
-
-        this.running = false;
-        Logger.debug("Region processor finished queuing at " + System.currentTimeMillis());
     }
 
     private boolean isRegistered(World world) {
@@ -250,8 +319,17 @@ public class RegionProcessor {
         getProgress().setTotalRegions(orderedRegionsToScan.size());
         getProgress().setTotalChunks(getProgress().getTotalRegions() * 1024L);
 
+        // the stream/allOf construction itself can throw
+        // RejectedExecutionException SYNCHRONOUSLY if the shared render
+        // executor (Pl3xMap.api().getRenderExecutor() -- a different
+        // executor than this class's own, managed elsewhere and commonly
+        // shut down/recreated during a plugin reload) is not currently
+        // accepting tasks. Catching it locally means only THIS world's
+        // tasks are skipped for now; other worlds still get their chance,
+        // and this world's regions remain queued for the next scan cycle.
+        CompletableFuture<Void> allFutures;
         try {
-            CompletableFuture.allOf(orderedRegionsToScan.stream()
+            allFutures = CompletableFuture.allOf(orderedRegionsToScan.stream()
                     .map(pos -> CompletableFuture.supplyAsync(() -> scan(world, pos), Pl3xMap.api().getRenderExecutor())
                             .whenComplete((completed, throwable) -> {
                                 if (throwable != null) {
@@ -274,31 +352,61 @@ public class RegionProcessor {
                                 }
                             })
                     ).toArray(CompletableFuture[]::new)
-            ).whenComplete((result, throwable) -> {
-                if (throwable != null) {
-                    Logger.severe("Failed to run region scan tasks for world %s".formatted(world.getName()), throwable);
-                }
+            );
+        } catch (RejectedExecutionException e) {
+            Logger.severe("Region processor could not schedule region scan tasks for world " + world.getName()
+                    + " because the render executor is not currently accepting tasks (likely mid-reload). "
+                    + "This world's regions remain queued and will be retried on the next scan cycle.");
+            getProgress().finish();
+            return;
+        }
 
-                // stop the progress tracker
-                getProgress().finish();
+        allFutures.whenComplete((result, throwable) -> {
+            if (throwable != null) {
+                Logger.severe("Failed to run region scan tasks for world %s".formatted(world.getName()), throwable);
+            }
 
-                // free up some memory
-                world.cleanup();
-                TileImage.clearFileLocks();
-                BlockInfoRenderer.clearFileLocks();
+            // stop the progress tracker
+            getProgress().finish();
 
-                // run the garbage collector
-                if (Config.GC_WHEN_FINISHED) {
-                    System.gc();
-                }
+            // free up some memory
+            world.cleanup();
+            TileImage.clearFileLocks();
+            BlockInfoRenderer.clearFileLocks();
 
-                // consider task as no longer running
-                this.running = false;
+            // run the garbage collector
+            if (Config.GC_WHEN_FINISHED) {
+                System.gc();
+            }
 
-                Logger.debug(world.getName() + " Region processor finished task at " + System.currentTimeMillis());
-            }).join();
-        } catch (CompletionException ignore) {
-            // already logged above
+            // consider task as no longer running
+            this.running = false;
+
+            Logger.debug(world.getName() + " Region processor finished task at " + System.currentTimeMillis());
+        });
+
+        try {
+            allFutures.get(SCHEDULE_TIMEOUT_MINUTES, TimeUnit.MINUTES);
+        } catch (InterruptedException e) {
+            // caught specifically (before the generic Throwable catch below)
+            // so this expected, benign consequence of a deliberate stop()/reload
+            // doesn't get logged as a scary unhandled failure with a full stack
+            // trace. The interrupt flag is restored here (get() consumes/clears
+            // it when throwing) so run()'s world-iteration loop can observe it
+            // and stop processing further worlds cleanly.
+            Thread.currentThread().interrupt();
+            Logger.debug("Region processor's wait for world " + world.getName()
+                    + " was interrupted (expected during a deliberate stop/reload).");
+        } catch (TimeoutException e) {
+            Logger.severe("Region processor timed out after " + SCHEDULE_TIMEOUT_MINUTES
+                    + " minutes waiting for region scan tasks to finish for world " + world.getName()
+                    + " -- some region files may be unusually slow to read, or a task is stuck. "
+                    + "Continuing without waiting further so the processor doesn't hang permanently.", e);
+        } catch (ExecutionException e) {
+            // an individual region scan task failed -- each task's own
+            // whenComplete already logged it, so just keep the processor going
+        } catch (Throwable t) {
+            Logger.severe("Region processor failed while waiting for region scan tasks for world " + world.getName(), t);
         }
     }
 

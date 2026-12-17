@@ -46,6 +46,10 @@ public class RegionScanTask implements Runnable {
 
     private final Map<String, Renderer> renderers = new LinkedHashMap<>();
 
+    // region being scanned this run -- kept so the finally block can release
+    // its parsed chunks even when the scan is aborted mid-way
+    private @Nullable Region region;
+
     private boolean stopped;
 
     public RegionScanTask(World world, Point regionPos) {
@@ -89,7 +93,7 @@ public class RegionScanTask implements Runnable {
 
             Pl3xMap.api().getRegionProcessor().checkPaused();
 
-            scanRegion(loadRegion());
+            scanRegion(this.region = loadRegion());
 
             Pl3xMap.api().getRegionProcessor().checkPaused();
 
@@ -102,6 +106,14 @@ public class RegionScanTask implements Runnable {
                 Logger.severe("Failed to scan world %s at region %s".formatted(world.getName(), regionPos), t);
             }
         } finally {
+            // free the parsed chunks and rendered images of this region as soon as
+            // the task is done, whether it finished or was aborted. without this
+            // every scanned region would keep its 1024 parsed chunks plus a 1MB
+            // tile image per renderer alive.
+            if (this.region != null) {
+                this.region.releaseChunks();
+                this.region = null;
+            }
             // drop renderers (and their image buffers) as soon as we're done
             cleanup();
         }
