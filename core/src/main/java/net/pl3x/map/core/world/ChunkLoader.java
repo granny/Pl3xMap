@@ -28,12 +28,16 @@ import de.bluecolored.bluenbt.BlueNBT;
 import de.bluecolored.bluenbt.NamingStrategy;
 import de.bluecolored.bluenbt.TypeToken;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import net.pl3x.map.core.log.Logger;
 import org.jspecify.annotations.Nullable;
 
 public class ChunkLoader {
@@ -46,6 +50,9 @@ public class ChunkLoader {
         CHUNK_COMPRESSION_MAP[3] = CompressionType.NONE;
         CHUNK_COMPRESSION_MAP[4] = CompressionType.LZ4;
     }
+
+    // set on the compression-id if the chunk is too big for the region file and is stored in its own .mcc file
+    private static final int EXTERNAL_CHUNK_FLAG = 0x80;
 
     private final static BlueNBT BLUENBT = new BlueNBT();
     static {
@@ -74,23 +81,34 @@ public class ChunkLoader {
     public Chunk load(RandomAccessFile raf, long offset, int index) throws IOException {
         raf.seek(offset + 4);
         int compressionTypeId = Byte.toUnsignedInt(raf.readByte());
+        boolean external = (compressionTypeId & EXTERNAL_CHUNK_FLAG) != 0;
+        compressionTypeId &= ~EXTERNAL_CHUNK_FLAG;
 
         CompressionType compression = CHUNK_COMPRESSION_MAP[compressionTypeId];
         if (compression == null)
             throw new IOException("Unknown chunk compression-id: " + compressionTypeId);
 
+        byte[] externalData = null;
+        if (external) {
+            Path externalFile = getExternalFile(index);
+            if (!Files.isRegularFile(externalFile)) {
+                Logger.warn("Missing external chunk file: " + externalFile);
+                return new EmptyChunk(world, region, index);
+            }
+            externalData = Files.readAllBytes(externalFile);
+        }
+
         // optimistic: try last used version
         ChunkVersionLoader<?> usedLoader = lastUsedLoader;
         Chunk chunk;
-        try (InputStream decompressedIn = new BufferedInputStream(compression.decompress(nonClosing(new FileInputStream(raf.getFD()))))) {
+        try (InputStream decompressedIn = openChunkData(raf, offset, externalData, compression)) {
             chunk = usedLoader.load(world, region, decompressedIn, index);
         }
 
         // check version and reload chunk if the wrong loader has been used and a better one has been found
         ChunkVersionLoader<?> actualLoader = findBestLoaderForVersion(chunk.getDataVersion());
         if (actualLoader != null && usedLoader != actualLoader) {
-            raf.seek(offset + 5);
-            try (InputStream decompressedIn = new BufferedInputStream(compression.decompress(nonClosing(new FileInputStream(raf.getFD()))))) {
+            try (InputStream decompressedIn = openChunkData(raf, offset, externalData, compression)) {
                 chunk = actualLoader.load(world, region, decompressedIn, index);
             }
             lastUsedLoader = actualLoader;
@@ -104,6 +122,23 @@ public class ChunkLoader {
             if (loader.mightSupport(version)) return loader;
         }
         return null;
+    }
+
+    private Path getExternalFile(int index) {
+        int chunkX = (region.getX() << 5) + (index & 31);
+        int chunkZ = (region.getZ() << 5) + (index >> 5);
+        return region.getRegionFile().toPath().resolveSibling("c." + chunkX + "." + chunkZ + ".mcc");
+    }
+
+    private static InputStream openChunkData(RandomAccessFile raf, long offset, byte @Nullable [] externalData, CompressionType compression) throws IOException {
+        InputStream in;
+        if (externalData != null) {
+            in = new ByteArrayInputStream(externalData);
+        } else {
+            raf.seek(offset + 5);
+            in = nonClosing(new FileInputStream(raf.getFD()));
+        }
+        return new BufferedInputStream(compression.decompress(in));
     }
 
     private static InputStream nonClosing(InputStream in) {
