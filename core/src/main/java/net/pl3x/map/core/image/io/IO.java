@@ -25,7 +25,6 @@ package net.pl3x.map.core.image.io;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import javax.imageio.IIOImage;
@@ -94,7 +93,7 @@ public abstract class IO {
         public @Nullable BufferedImage read(Path path) {
             BufferedImage buffer = null;
             ImageReader reader = null;
-            try (ImageInputStream in = ImageIO.createImageInputStream(Files.newInputStream(path))) {
+            try (ImageInputStream in = ImageIO.createImageInputStream(path.toFile())) {
                 reader = ImageIO.getImageReadersBySuffix(getKey()).next();
                 reader.setInput(in, false, true);
                 buffer = reader.read(0);
@@ -127,6 +126,7 @@ public abstract class IO {
                 out.flush();
             } catch (IOException e) {
                 Logger.warn("Could not write tile image: " + tmp, e);
+                return; // keep the existing tile, tmp file is incomplete
             } finally {
                 if (writer != null) {
                     writer.dispose();
