@@ -27,13 +27,13 @@ import com.google.common.collect.ImmutableList;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.platform.AudienceProvider;
 import net.kyori.adventure.platform.bukkit.BukkitAudiences;
 import net.minecraft.core.BlockPos;
@@ -73,7 +73,7 @@ public class Pl3xMapImpl extends Pl3xMap {
 
     private BukkitAudiences adventure;
     private Path jarPath;
-    private Map<Biome, List<Feature>> biomeFeatureCache = new LinkedHashMap<>();
+    private final Map<Biome, List<Feature>> biomeFeatureCache = new ConcurrentHashMap<>();
     ArrayList<ResourceKey<Feature>> canSpawnFromBonemealList = new ArrayList<>(10);
 
     public Pl3xMapImpl(JavaPlugin plugin) {
@@ -175,19 +175,15 @@ public class Pl3xMapImpl extends Pl3xMap {
         // the biomes created from the builtin registry are missing tags
         // with the new can_spawn_from_bonemeal tag for vegetation features we can no longer just call getFlowerFeatures (now called getBonemealFeatures)
         // iterate through the feature stream and collect matching features manually
-        if (!biomeFeatureCache.containsKey(biome)) {
-            biomeFeatureCache.put(biome,
-                    biome.getGenerationSettings().features().stream()
-                            .flatMap(HolderSet::stream)
-                            .flatMap(feature -> ((PlacedFeature) feature.value()).getFeatures())
-                            .filter(feature -> {
-                                Optional<ResourceKey<Feature>> key = feature.unwrapKey();
-                                return key.isPresent() && canSpawnFromBonemealList.contains(key.get());
-                            })
-                            .map(Holder::value)
-                            .collect(ImmutableList.toImmutableList()));
-        }
-        return biomeFeatureCache.get(biome);
+        return biomeFeatureCache.computeIfAbsent(biome, k -> k.getGenerationSettings().features().stream()
+                .flatMap(HolderSet::stream)
+                .flatMap(feature -> ((PlacedFeature) feature.value()).getFeatures())
+                .filter(feature -> {
+                    Optional<ResourceKey<Feature>> key = feature.unwrapKey();
+                    return key.isPresent() && canSpawnFromBonemealList.contains(key.get());
+                })
+                .map(Holder::value)
+                .collect(ImmutableList.toImmutableList()));
     }
 
     @Override
