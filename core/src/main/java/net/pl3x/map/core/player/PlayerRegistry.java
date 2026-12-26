@@ -36,6 +36,7 @@ import net.pl3x.map.core.Pl3xMap;
 import net.pl3x.map.core.configuration.PlayersLayerConfig;
 import net.pl3x.map.core.registry.Registry;
 import net.pl3x.map.core.util.Preconditions;
+import net.pl3x.map.core.world.World;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
@@ -127,8 +128,12 @@ public class PlayerRegistry extends Registry<Player> {
             playerEntry.put("displayName", player.getDecoratedName());
 
             if (!isHidden) {
-                playerEntry.put("world", player.getWorld().getName());
-                playerEntry.put("position", player.getPosition());
+                World world = player.getWorld();
+                // do not expose positions in worlds that are not on the map
+                if (world.isEnabled()) {
+                    playerEntry.put("world", world.getName());
+                    playerEntry.put("position", player.getPosition());
+                }
             }
 
             players.add(playerEntry);
