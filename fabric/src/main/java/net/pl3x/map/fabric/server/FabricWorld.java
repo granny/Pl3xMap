@@ -32,7 +32,6 @@ import java.util.stream.Collectors;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.pl3x.map.core.Pl3xMap;
@@ -149,9 +148,13 @@ public class FabricWorld extends World {
     @Override
     public Collection<Player> getPlayers() {
         Set<Player> players = new HashSet<>();
-        for (ServerPlayer serverPlayer : this.<ServerLevel>getLevel().players()) {
-            Player player = Pl3xMap.api().getPlayerRegistry().get(serverPlayer.getUUID());
-            if (player != null) {
+        String worldName = getName();
+        for (Player player : Pl3xMap.api().getPlayerRegistry().values()) {
+            if (player instanceof FabricPlayer fabricPlayer) {
+                if (worldName.equals(fabricPlayer.getWorldName())) {
+                    players.add(player);
+                }
+            } else if (worldName.equals(player.getWorld().getName())) {
                 players.add(player);
             }
         }
