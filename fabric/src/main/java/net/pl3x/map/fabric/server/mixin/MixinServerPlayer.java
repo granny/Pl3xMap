@@ -39,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerPlayer.class)
 public class MixinServerPlayer implements AccessServerPlayer {
     @Unique
-    private boolean hidden;
+    private volatile boolean hidden;
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void addAdditionalSaveData(ValueOutput valueOutput, CallbackInfo ci) {

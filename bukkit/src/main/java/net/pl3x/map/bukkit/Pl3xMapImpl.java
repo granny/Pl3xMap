@@ -54,8 +54,10 @@ import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.SimpleBlockFeature;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.pl3x.map.bukkit.util.SchedulerUtil;
 import net.pl3x.map.core.Pl3xMap;
 import net.pl3x.map.core.log.Logger;
+import net.pl3x.map.core.player.Player;
 import net.pl3x.map.core.registry.BiomeRegistry;
 import net.pl3x.map.core.registry.BlockRegistry;
 import net.pl3x.map.core.world.World;
@@ -97,10 +99,26 @@ public class Pl3xMapImpl extends Pl3xMap {
 
     @Override
     public void disable() {
+        for (Player player : getPlayerRegistry().values()) {
+            if (player instanceof BukkitPlayer bukkitPlayer) {
+                bukkitPlayer.cleanup();
+            }
+        }
         super.disable();
         if (this.adventure != null) {
             this.adventure.close();
             this.adventure = null;
+        }
+    }
+
+    void updatePlayerSnapshots() {
+        if (!isEnabled()) {
+            return;
+        }
+        for (Player player : getPlayerRegistry().values()) {
+            if (player instanceof BukkitPlayer bukkitPlayer && bukkitPlayer.getPlayer().isOnline()) {
+                bukkitPlayer.updateSnapshot();
+            }
         }
     }
 
@@ -226,9 +244,20 @@ public class Pl3xMapImpl extends Pl3xMap {
     @Override
     protected void loadPlayers() {
         Bukkit.getOnlinePlayers().forEach(player -> {
-            UUID uuid = player.getUniqueId();
-            getPlayerRegistry().getOrDefault(uuid, () -> new BukkitPlayer(player));
+            if (SchedulerUtil.isFolia() && !SchedulerUtil.isOwnedByCurrentRegion(player)) {
+                SchedulerUtil.runEntityTask(this.plugin, player, () -> registerOnlinePlayer(player), null);
+            } else {
+                registerOnlinePlayer(player);
+            }
         });
+    }
+
+    private void registerOnlinePlayer(org.bukkit.entity.Player player) {
+        if (!isEnabled() || !player.isOnline()) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        getPlayerRegistry().getOrDefault(uuid, () -> new BukkitPlayer(this.plugin, player));
     }
 
     @Override

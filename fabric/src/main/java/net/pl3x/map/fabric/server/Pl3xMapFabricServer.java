@@ -114,6 +114,13 @@ public class Pl3xMapFabricServer extends Pl3xMap implements DedicatedServerModIn
                 canSpawnFromBonemealList.add(VegetationFeatures.WILDFLOWER);
                 canSpawnFromBonemealList.add(VegetationFeatures.FLOWER_PALE_GARDEN);
             }
+            if (isEnabled()) {
+                for (Player player : getPlayerRegistry().values()) {
+                    if (player instanceof FabricPlayer fabricPlayer) {
+                        fabricPlayer.updateSnapshot();
+                    }
+                }
+            }
             getScheduler().tick();
         });
 

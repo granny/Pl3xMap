@@ -32,7 +32,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.level.ServerPlayer;
+import net.pl3x.map.bukkit.util.SchedulerUtil;
 import net.pl3x.map.core.Pl3xMap;
 import net.pl3x.map.core.markers.Point;
 import net.pl3x.map.core.player.Player;
@@ -45,15 +48,127 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 @NullMarked
 public class BukkitPlayer extends Player {
-    private final NamespacedKey hiddenKey = new NamespacedKey(Pl3xMapBukkit.getProvidingPlugin(Pl3xMapBukkit.class), "hidden");
+    private final Plugin plugin;
+    private final NamespacedKey hiddenKey;
+    private final UUID uuid;
+    private final String name;
+    private final AtomicBoolean stopped = new AtomicBoolean();
+    private final AtomicReference<@Nullable Runnable> cancelSnapshotTask = new AtomicReference<>();
+    private final AtomicReference<@Nullable Boolean> pendingPersistentHidden = new AtomicReference<>();
+
+    private volatile Snapshot snapshot = Snapshot.EMPTY;
+    private volatile boolean persistentlyHidden;
 
     public BukkitPlayer(org.bukkit.entity.Player player) {
+        this(Pl3xMapBukkit.getProvidingPlugin(Pl3xMapBukkit.class), player);
+    }
+
+    public BukkitPlayer(Plugin plugin, org.bukkit.entity.Player player) {
         super(player.getName(), player);
+        this.plugin = plugin;
+        this.hiddenKey = new NamespacedKey(plugin, "hidden");
+        this.uuid = player.getUniqueId();
+        this.name = player.getName();
+        if (SchedulerUtil.isOwnedByCurrentRegion(player)) {
+            updateSnapshot();
+        }
+        startSnapshotTask();
+    }
+
+    public void startSnapshotTask() {
+        if (!SchedulerUtil.isFolia() || this.stopped.get() || this.cancelSnapshotTask.get() != null) {
+            return;
+        }
+        Runnable cancel = SchedulerUtil.runEntityTaskTimer(
+                this.plugin,
+                getPlayer(),
+                this::tickSnapshot,
+                this::stopSnapshotTask,
+                1L,
+                1L
+        );
+        if (cancel != null) {
+            if (this.stopped.get() || !this.cancelSnapshotTask.compareAndSet(null, cancel)) {
+                cancel.run();
+            } else if (this.stopped.get()) {
+                stopSnapshotTask();
+            }
+        }
+    }
+
+    private void tickSnapshot() {
+        if (!getPlayer().isOnline()) {
+            stopSnapshotTask();
+            return;
+        }
+        updateSnapshot();
+    }
+
+    public void stopSnapshotTask() {
+        this.stopped.set(true);
+        Runnable cancel = this.cancelSnapshotTask.getAndSet(null);
+        if (cancel != null) {
+            cancel.run();
+        }
+    }
+
+    public void cleanup() {
+        stopSnapshotTask();
+        org.bukkit.entity.Player player = getPlayer();
+        if (SchedulerUtil.isOwnedByCurrentRegion(player)) {
+            flushPendingPersistentHidden(player);
+        }
+    }
+
+    public void updateSnapshot() {
+        org.bukkit.entity.Player player = getPlayer();
+        flushPendingPersistentHidden(player);
+        Location loc = player.getLocation();
+        org.bukkit.World world = loc.getWorld() != null ? loc.getWorld() : player.getWorld();
+        AttributeInstance attr = player.getAttribute(Attribute.ARMOR);
+        int armorPoints = attr == null ? 0 : (int) Math.round(attr.getValue());
+        this.snapshot = new Snapshot(
+                world,
+                Point.of(loc.getBlockX(), loc.getBlockZ()),
+                loc.getYaw(),
+                (int) Math.round(player.getHealth()),
+                armorPoints,
+                player.isInvisible(),
+                player.hasMetadata("NPC"),
+                player.getGameMode() == GameMode.SPECTATOR
+        );
+        if (this.pendingPersistentHidden.get() == null) {
+            this.persistentlyHidden = readPersistentlyHidden(player);
+        }
+    }
+
+    private boolean readPersistentlyHidden(org.bukkit.entity.Player player) {
+        return player.getPersistentDataContainer().getOrDefault(this.hiddenKey, PersistentDataType.BYTE, (byte) 0) != 0;
+    }
+
+    private void writePersistentlyHidden(org.bukkit.entity.Player player, boolean hidden) {
+        player.getPersistentDataContainer().set(this.hiddenKey, PersistentDataType.BYTE, (byte) (hidden ? 1 : 0));
+    }
+
+    private void flushPendingPersistentHidden(org.bukkit.entity.Player player) {
+        Boolean pending = this.pendingPersistentHidden.get();
+        if (pending == null) {
+            return;
+        }
+        writePersistentlyHidden(player, pending);
+        this.persistentlyHidden = pending;
+        this.pendingPersistentHidden.compareAndSet(pending, null);
+    }
+
+    public @Nullable String getWorldName() {
+        org.bukkit.World world = this.snapshot.world();
+        return world != null ? world.getName() : null;
     }
 
     @Override
@@ -64,41 +179,43 @@ public class BukkitPlayer extends Player {
 
     @Override
     public String getName() {
-        return getPlayer().getName();
+        return this.name;
     }
 
     @Override
     public UUID getUUID() {
-        return getPlayer().getUniqueId();
+        return this.uuid;
     }
 
     @Override
     public World getWorld() {
-        org.bukkit.World world = getPlayer().getWorld();
-        return Pl3xMap.api().getWorldRegistry().getOrDefault(world.getName(),
-                () -> new BukkitWorld(((CraftWorld) world).getHandle(), world.getName()));
+        org.bukkit.World world = this.snapshot.world();
+        if (world == null) {
+            world = getPlayer().getWorld();
+        }
+        org.bukkit.World resolved = world;
+        return Pl3xMap.api().getWorldRegistry().getOrDefault(resolved.getName(),
+                () -> new BukkitWorld(((CraftWorld) resolved).getHandle(), resolved.getName()));
     }
 
     @Override
     public Point getPosition() {
-        Location loc = getPlayer().getLocation();
-        return Point.of(loc.getBlockX(), loc.getBlockZ());
+        return this.snapshot.position();
     }
 
     @Override
     public float getYaw() {
-        return getPlayer().getLocation().getYaw();
+        return this.snapshot.yaw();
     }
 
     @Override
     public int getHealth() {
-        return (int) Math.round(getPlayer().getHealth());
+        return this.snapshot.health();
     }
 
     @Override
     public int getArmorPoints() {
-        AttributeInstance attr = getPlayer().getAttribute(Attribute.ARMOR);
-        return attr == null ? 0 : (int) Math.round(attr.getValue());
+        return this.snapshot.armorPoints();
     }
 
     @Override
@@ -134,33 +251,56 @@ public class BukkitPlayer extends Player {
 
     @Override
     public boolean isInvisible() {
-        return getPlayer().isInvisible();
+        return this.snapshot.invisible();
     }
 
     @Override
     public boolean isNPC() {
-        return getPlayer().hasMetadata("NPC");
+        return this.snapshot.npc();
     }
 
     @Override
     public boolean isSpectator() {
-        return getPlayer().getGameMode() == GameMode.SPECTATOR;
+        return this.snapshot.spectator();
     }
 
     @Override
     public boolean isPersistentlyHidden() {
-        return getPlayer().getPersistentDataContainer().getOrDefault(hiddenKey, PersistentDataType.BYTE, (byte) 0) != 0;
+        Boolean pending = this.pendingPersistentHidden.get();
+        return pending != null ? pending : this.persistentlyHidden;
     }
 
     @Override
     public void setPersistentlyHidden(boolean hidden) {
-        getPlayer().getPersistentDataContainer().set(hiddenKey, PersistentDataType.BYTE, (byte) (hidden ? 1 : 0));
+        org.bukkit.entity.Player player = getPlayer();
+        if (SchedulerUtil.isOwnedByCurrentRegion(player)) {
+            this.pendingPersistentHidden.set(null);
+            writePersistentlyHidden(player, hidden);
+            this.persistentlyHidden = hidden;
+            return;
+        }
+        this.pendingPersistentHidden.set(hidden);
+        this.persistentlyHidden = hidden;
+        SchedulerUtil.runEntityTask(this.plugin, player, () -> flushPendingPersistentHidden(player), null);
     }
 
     @Override
     public String toString() {
         return "BukkitPlayer{"
-                + "player=" + getPlayer().getUniqueId()
+                + "player=" + this.uuid
                 + "}";
+    }
+
+    private record Snapshot(
+            org.bukkit.@Nullable World world,
+            Point position,
+            float yaw,
+            int health,
+            int armorPoints,
+            boolean invisible,
+            boolean npc,
+            boolean spectator
+    ) {
+        private static final Snapshot EMPTY = new Snapshot(null, Point.ZERO, 0.0F, 0, 0, false, false, false);
     }
 }

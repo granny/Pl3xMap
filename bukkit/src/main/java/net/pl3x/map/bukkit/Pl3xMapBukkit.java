@@ -44,14 +44,15 @@ import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 @NullMarked
 public class Pl3xMapBukkit extends JavaPlugin implements Listener {
     private final Pl3xMapImpl pl3xmap;
     private final PlayerListener playerListener = new PlayerListener();
-    private boolean isFolia = false;
 
-    private Network network;
+    private @Nullable Runnable cancelTickTask;
+    private @Nullable Network network;
 
     public Pl3xMapBukkit() {
         super();
@@ -73,11 +74,21 @@ public class Pl3xMapBukkit extends JavaPlugin implements Listener {
             throw new RuntimeException(e);
         }
 
-        SchedulerUtil.runTaskTimer(this, this.pl3xmap.getScheduler(), this.getServer().getScheduler());
+        this.cancelTickTask = SchedulerUtil.runTaskTimer(this, () -> {
+            if (!SchedulerUtil.isFolia()) {
+                this.pl3xmap.updatePlayerSnapshots();
+            }
+            this.pl3xmap.getScheduler().tick();
+        }, this.getServer().getScheduler(), 20L, 1L);
     }
 
     @Override
     public void onDisable() {
+        if (this.cancelTickTask != null) {
+            this.cancelTickTask.run();
+            this.cancelTickTask = null;
+        }
+
         if (this.network != null) {
             this.network.unregister();
             this.network = null;
@@ -90,7 +101,7 @@ public class Pl3xMapBukkit extends JavaPlugin implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         PlayerRegistry registry = Pl3xMap.api().getPlayerRegistry();
         UUID uuid = event.getPlayer().getUniqueId();
-        Player bukkitPlayer = registry.getOrDefault(uuid, () -> new BukkitPlayer(event.getPlayer()));
+        Player bukkitPlayer = registry.getOrDefault(uuid, () -> new BukkitPlayer(this, event.getPlayer()));
         this.playerListener.onJoin(bukkitPlayer);
     }
 
@@ -100,6 +111,9 @@ public class Pl3xMapBukkit extends JavaPlugin implements Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         Player bukkitPlayer = registry.unregister(uuid);
         if (bukkitPlayer != null) {
+            if (bukkitPlayer instanceof BukkitPlayer player) {
+                player.cleanup();
+            }
             this.playerListener.onQuit(bukkitPlayer);
         }
     }

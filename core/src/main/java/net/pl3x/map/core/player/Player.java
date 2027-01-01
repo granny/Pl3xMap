@@ -41,10 +41,10 @@ import org.jspecify.annotations.Nullable;
  */
 @NullMarked
 public abstract class Player extends Keyed {
-    private Object player;
+    private volatile Object player;
 
     private Map<BiFunction<Player, String, String>, Integer> nameDecorators = new LinkedHashMap<>();
-    private boolean hidden;
+    private volatile boolean hidden;
 
     public <T> Player(String key, T player) {
         super(key);

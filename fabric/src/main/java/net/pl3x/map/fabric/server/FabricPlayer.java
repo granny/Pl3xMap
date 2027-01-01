@@ -47,8 +47,52 @@ import org.jspecify.annotations.Nullable;
 
 @NullMarked
 public class FabricPlayer extends Player {
+    private final UUID uuid;
+    private final String name;
+
+    private volatile Snapshot snapshot;
+    private volatile boolean persistentlyHidden;
+
     public FabricPlayer(ServerPlayer player) {
         super(player.getScoreboardName(), player);
+        this.uuid = player.getUUID();
+        this.name = player.getScoreboardName();
+        this.snapshot = captureSnapshot(player);
+        this.persistentlyHidden = ((AccessServerPlayer) player).pl3xMap$isHidden();
+    }
+
+    @Override
+    public void setPlayer(Object player) {
+        super.setPlayer(player);
+        updateSnapshot();
+    }
+
+    public void updateSnapshot() {
+        ServerPlayer player = getPlayer();
+        this.snapshot = captureSnapshot(player);
+        this.persistentlyHidden = ((AccessServerPlayer) player).pl3xMap$isHidden();
+    }
+
+    private static Snapshot captureSnapshot(ServerPlayer player) {
+        ServerLevel level = (ServerLevel) player.level();
+        String worldName = level.dimension().identifier().toString();
+        Vec3 loc = player.position();
+        AttributeInstance attr = player.getAttribute(Attributes.ARMOR);
+        int armorPoints = attr == null ? 0 : (int) Math.round(attr.getValue());
+        return new Snapshot(
+                level,
+                worldName,
+                Point.of(loc.x(), loc.z()),
+                player.getYRot(),
+                Math.round(player.getHealth()),
+                armorPoints,
+                player.isInvisible(),
+                player.isSpectator()
+        );
+    }
+
+    public String getWorldName() {
+        return this.snapshot.worldName();
     }
 
     @Override
@@ -59,41 +103,39 @@ public class FabricPlayer extends Player {
 
     @Override
     public String getName() {
-        return getPlayer().getScoreboardName();
+        return this.name;
     }
 
     @Override
     public UUID getUUID() {
-        return getPlayer().getUUID();
+        return this.uuid;
     }
 
     @Override
     public World getWorld() {
-        ServerLevel level = (ServerLevel) getPlayer().level();
-        String name = level.dimension().identifier().toString();
-        return Pl3xMap.api().getWorldRegistry().getOrDefault(name, () -> new FabricWorld(level, name));
+        Snapshot current = this.snapshot;
+        return Pl3xMap.api().getWorldRegistry().getOrDefault(current.worldName(),
+                () -> new FabricWorld(current.level(), current.worldName()));
     }
 
     @Override
     public Point getPosition() {
-        Vec3 loc = getPlayer().position();
-        return Point.of(loc.x(), loc.z());
+        return this.snapshot.position();
     }
 
     @Override
     public float getYaw() {
-        return getPlayer().getYRot();
+        return this.snapshot.yaw();
     }
 
     @Override
     public int getHealth() {
-        return Math.round(getPlayer().getHealth());
+        return this.snapshot.health();
     }
 
     @Override
     public int getArmorPoints() {
-        AttributeInstance attr = getPlayer().getAttribute(Attributes.ARMOR);
-        return attr == null ? 0 : (int) Math.round(attr.getValue());
+        return this.snapshot.armorPoints();
     }
 
     @Override
@@ -128,7 +170,7 @@ public class FabricPlayer extends Player {
 
     @Override
     public boolean isInvisible() {
-        return getPlayer().isInvisible();
+        return this.snapshot.invisible();
     }
 
     @Override
@@ -138,23 +180,36 @@ public class FabricPlayer extends Player {
 
     @Override
     public boolean isSpectator() {
-        return getPlayer().isSpectator();
+        return this.snapshot.spectator();
     }
 
     @Override
     public boolean isPersistentlyHidden() {
-        return ((AccessServerPlayer) getPlayer()).pl3xMap$isHidden();
+        return this.persistentlyHidden;
     }
 
     @Override
     public void setPersistentlyHidden(boolean hidden) {
         ((AccessServerPlayer) getPlayer()).pl3xMap$setHidden(hidden);
+        this.persistentlyHidden = hidden;
     }
 
     @Override
     public String toString() {
         return "FabricPlayer{"
-                + "player=" + getPlayer().getUUID()
+                + "player=" + this.uuid
                 + "}";
+    }
+
+    private record Snapshot(
+            ServerLevel level,
+            String worldName,
+            Point position,
+            float yaw,
+            int health,
+            int armorPoints,
+            boolean invisible,
+            boolean spectator
+    ) {
     }
 }
